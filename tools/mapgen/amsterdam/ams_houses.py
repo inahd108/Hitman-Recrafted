@@ -107,6 +107,7 @@ def canal_house(ctx, x0, z0, x1, z1, front, floors, st, base=FLOOR0, side_window
     B = bays(W)
     door_u = B[0] if W <= 7 and rng.random() < .5 else B[-1] if W <= 7 else B[len(B) // 2]
     info['door'] = fr.pos(door_u, base + 1, -1)
+    info['door_u'] = door_u
     for li, ly in enumerate(levels):
         for u in B:
             if li == 0 and u == door_u:
@@ -196,8 +197,8 @@ def interior(fr, info, st, rng):
                 fr.set(1, floors[k + 1], v, 'air')                             # stairwell; the top step is the floor
         y = ly + 1                                                               # feet level
         kind = 'front' if k == 0 else ('bed' if k % 2 == 1 else 'living')
-        rooms.append(_furnish(fr, W, D, y, floors[k + 1], kind, st, rng, h))
-        _dress(fr, W, D, y, floors[k + 1], kind, h)
+        rooms.append(_furnish(fr, W, D, y, floors[k + 1], kind, st, rng, h, info.get('door_u') if k == 0 else None))
+        _dress(fr, W, D, y, floors[k + 1], kind, h, info.get('door_u') if k == 0 else None)
     # attic: storage under the roof
     for v in range(3, D - 3, 3):
         if rng.random() < .6:
@@ -205,7 +206,7 @@ def interior(fr, info, st, rng):
     return rooms
 
 
-def _furnish(fr, W, D, y, ceil, kind, st, rng, h):
+def _furnish(fr, W, D, y, ceil, kind, st, rng, h, door_u=None):
     """One storey. Furniture sits against the right wall and the back; the stair column (u=1) stays clear."""
     R = W - 2
     stair_v = set(range(D - 2 - h, D - 1))
@@ -214,6 +215,8 @@ def _furnish(fr, W, D, y, ceil, kind, st, rng, h):
         # front room: table with chairs by the windows, kitchen at the back
         tv = 4
         tu = min(R - 1, max(2, W // 2))
+        if door_u is not None and abs(tu - door_u) < 1:          # keep the way in from the door clear
+            tu = door_u + 1 if door_u + 1 <= R - 1 else max(2, door_u - 1)
         fr.set(tu, y, tv, f'{rng.choice(TABLES)}_fence')
         fr.set(tu, y + 1, tv, f'{rng.choice(TABLES)}_pressure_plate')
         for dv in (-1, 1):
@@ -254,7 +257,7 @@ PLANTS = ['potted_fern', 'potted_azalea_bush', 'potted_red_tulip', 'potted_white
           'potted_oak_sapling', 'potted_flowering_azalea_bush', 'potted_cactus']
 
 
-def _dress(fr, W, D, y, ceil, kind, h):
+def _dress(fr, W, D, y, ceil, kind, h, door_u=None):
     """Lights every few blocks, a plastered partition between front and back rooms in deep houses, and a few
     plants. Uses its own random stream so the rest of the town comes out exactly as before."""
     import random as _r
@@ -277,6 +280,8 @@ def _dress(fr, W, D, y, ceil, kind, h):
         if fr.get(R, y, vp + 1) == 0:
             fr.set(R, y, vp + 1, lr.choice(['barrel[facing=up]', 'chest[facing={L}]', 'bookshelf', 'composter']))
     for (u, v) in ((R, 2), (2, 2)):
+        if u == door_u:
+            continue
         if fr.get(u, y, v) == 0 and u != 1 and lr.random() < .7:
             fr.set(u, y, v, lr.choice(PLANTS))
     if kind == 'front' and fr.get(R, y, D - 3) == 0:

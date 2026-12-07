@@ -7,12 +7,50 @@ YAW = {'s': 0, 'w': 90, 'n': 180, 'e': -90, None: None}
 
 
 class Cast:
-    def __init__(self, ctx):
+    def __init__(self, ctx, unique_spots=False):
         self.ctx = ctx
         self.A = ctx['anchors']
         self.w = ctx['w']
         self.npcs = []
         self.warn = []
+        # unique_spots: no two NPCs ever wait on the same cell (a later one moves to the nearest free cell)
+        self.unique = unique_spots
+        self.claimed = {}
+        self.respotted = 0
+
+    def _claim(self, points, who):
+        for p in points:
+            if p.get('wait', 0) <= 0:
+                continue
+            x, y, z = int(p['pos'][0] // 1), int(p['pos'][1]), int(p['pos'][2] // 1)
+            if self.claimed.get((x, y, z), who) != who:
+                seated = p.get('pose') in ('sit', 'sit_armed')
+                spot = None
+                for r in (1, 2, 3):
+                    for dy in (0, 1, -1):
+                        for dx in range(-r, r + 1):
+                            for dz in range(-r, r + 1):
+                                if max(abs(dx), abs(dz)) != r or spot:
+                                    continue
+                                c = (x + dx, y + dy, z + dz)
+                                if c in self.claimed:
+                                    continue
+                                if seated:
+                                    nm = self.w.name(self.w.get(c[0], c[1] - 1, c[2]))
+                                    if 'stairs' not in nm or not self._ok(c[0], c[1], c[2]) and 'air' not in self.w.name(self.w.get(*c)):
+                                        continue
+                                elif not self._ok(*c):
+                                    continue
+                                spot = c
+                    if spot:
+                        break
+                if spot:
+                    p['pos'] = [spot[0] + .5, spot[1], spot[2] + .5]
+                    x, y, z = spot
+                    self.respotted += 1
+                else:
+                    self.warn.append(f'{who}: no free spot near {(x, y, z)}')
+            self.claimed[(x, y, z)] = who
 
     def P(self, a, off=(0, 0, 0)):
         p = self.A[a] if isinstance(a, str) else a
@@ -92,6 +130,11 @@ class Cast:
             d['follow'] = follow
         if schedule:                     # [(minute, points)]: switch to this route at that mission-clock minute
             d['schedule'] = [dict(at=at, route=dict(mode='loop', points=pts)) for at, pts in schedule]
+        if self.unique:
+            self._claim(route, len(self.npcs))
+            for _, pts in (schedule or []):
+                self._claim(pts, len(self.npcs))
+            d['pos'] = route[0]['pos']
         if sick:
             p = self.P(sick)
             d['sickSpot'] = [int(p[0]) + .5, int(p[1]), int(p[2]) + .5]

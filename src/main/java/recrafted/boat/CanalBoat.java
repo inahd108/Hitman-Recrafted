@@ -112,8 +112,93 @@ public class CanalBoat extends Entity {
         super.tick();
         if (level().isClientSide) {
             tickLerp();
+            afterMove();
             return;
         }
+        serverMove();
+        afterMove();
+    }
+
+    /**
+     * Keeps the deck lined up with the hull, holds up whoever stands on it and carries them along. Vanilla
+     * entity collision only finds an entity whose centre is within a couple of blocks, which a boat this long
+     * isn't, so the boat does the holding up itself: the player on the client, everyone else on the server.
+     */
+    private void afterMove() {
+        setBoundingBox(makeBoundingBox());
+        double dx = getX() - xo, dz = getZ() - zo;
+        float dyaw = Mth.wrapDegrees(getYRot() - yRotO);
+        AABB deck = getBoundingBox();
+        AABB zone = new AABB(deck.minX, deck.maxY - 0.75, deck.minZ, deck.maxX, deck.maxY + 0.6, deck.maxZ);
+        if (level().isClientSide) {
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> recrafted.client.BoatCarry.tickLocalPlayer(this, zone, dx, dz, dyaw));
+            return;
+        }
+        for (Entity e : level().getEntities(this, zone, e -> !(e instanceof Player) && !(e instanceof CanalBoat) && !e.isPassenger())) {
+            standOn(e, dx, dz, dyaw);
+        }
+    }
+
+    public double deckTop() {
+        return getY() + 0.5;
+    }
+
+    /** Is this point over the deck (the hull's rectangle, turned with the boat)? */
+    public boolean overDeck(double x, double z) {
+        double yaw = Math.toRadians(getYRot()), c = Math.cos(yaw), s = Math.sin(yaw);
+        double ox = x - getX(), oz = z - getZ();
+        double lx = ox * c + oz * s, lz = -ox * s + oz * c;
+        return Math.abs(lx) <= 2.3 && Math.abs(lz) <= halfLength(design()) - 0.4;
+    }
+
+    /** One tick for something standing on (or just landing on) the deck. Returns true if it was handled. */
+    public boolean standOn(Entity e, double dx, double dz, float dyaw) {
+        double top = deckTop();
+        if (!overDeck(e.getX(), e.getZ()) || e.getY() < top - 0.75 || e.getY() > top + 0.1) return false;
+        Vec3 v = e.getDeltaMovement();
+        if (e.getY() > top + 0.02 && v.y > 0.01) return false;              // jumping off the deck
+        if (dx != 0 || dz != 0 || dyaw != 0) carry(e, dx, dz, dyaw);
+        if (v.y <= 0.01) {
+            e.setPos(e.getX(), top, e.getZ());
+            e.setDeltaMovement(v.x, 0, v.z);
+            e.setOnGround(true);
+            e.fallDistance = 0;
+        }
+        return true;
+    }
+
+    /** Moves something standing on the deck along with the boat: the same shift, turned about the boat's centre. */
+    public void carry(Entity e, double dx, double dz, float dyaw) {
+        double ox = e.getX() - (getX() - dx), oz = e.getZ() - (getZ() - dz);
+        double a = Math.toRadians(dyaw), c = Math.cos(a), s = Math.sin(a);
+        e.setPos(getX() + ox * c - oz * s, e.getY(), getZ() + ox * s + oz * c);
+        if (dyaw != 0) {
+            e.setYRot(e.getYRot() + dyaw);
+            e.setYHeadRot(e.getYHeadRot() + dyaw);
+        }
+    }
+
+    private static double halfLength(BoatDesign d) {
+        return d == BoatDesign.TOUR ? 8.0 : 6.0;
+    }
+
+    /** A flat, solid deck at the boat's deck height, as long as the hull and turned with it. */
+    @Override
+    protected AABB makeBoundingBox() {
+        double yaw = Math.toRadians(getYRot());
+        double c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+        double hw = 2.5, hl = halfLength(design());
+        double ex = c * hw + s * hl, ez = s * hw + c * hl;
+        return new AABB(getX() - ex, getY(), getZ() - ez, getX() + ex, getY() + 0.5, getZ() + ez);
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(1, 2.5, 1);
+    }
+
+    private void serverMove() {
         if (def == null) {
             Mission m = Mission.forDimension(level().dimension());
             def = m == null ? null : m.boat(name);
@@ -323,7 +408,7 @@ public class CanalBoat extends Entity {
 
     @Override public boolean isPickable() { return !isRemoved(); }
     @Override public boolean isPushable() { return false; }
-    @Override public boolean canBeCollidedWith() { return false; }
+    @Override public boolean canBeCollidedWith() { return true; }
     @Override public boolean hurt(DamageSource src, float amount) { return false; }
     @Override public boolean isInvulnerable() { return true; }
 

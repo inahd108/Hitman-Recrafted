@@ -38,6 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import recrafted.compat.Guns;
 import recrafted.entity.PropEntity;
@@ -397,6 +398,7 @@ public class NpcEntity extends PathfinderMob {
         Waypoint wp = route.points.get(routeIndex);
         if (waiting) {
             getNavigation().stop();
+            separate();
             if (wp.hasYaw()) faceYaw(wp.yaw);
             setAnim(wp.pose);
             if (wp.pose == NpcPose.LOOK && tickCount % 60 == 0 && wp.hasYaw()) {
@@ -555,6 +557,34 @@ public class NpcEntity extends PathfinderMob {
         return false;
     }
 
+    /**
+     * Two people standing still in the same spot (a crowd at a bar, two bodyguards stopping behind the same
+     * boss): the later one steps half a block aside, if there is floor and room there.
+     */
+    private void separate() {
+        if ((tickCount + getId()) % 10 != 0 || isPassenger() || getAnim().seated() || getAnim() == NpcPose.SLEEP) return;
+        for (NpcEntity o : level().getEntitiesOfClass(NpcEntity.class, getBoundingBox().inflate(0.4, 0.5, 0.4),
+                e -> e != this && !e.isDown() && !e.isPassenger())) {
+            double dx = getX() - o.getX(), dz = getZ() - o.getZ();
+            double d = Math.sqrt(dx * dx + dz * dz);
+            if (d > 0.6 || o.getId() > getId() && !o.getNavigation().isInProgress()) continue;
+            if (d < 1e-3) {
+                double a = random.nextDouble() * Math.PI * 2;
+                dx = Math.cos(a);
+                dz = Math.sin(a);
+                d = 1;
+            }
+            double step = 0.65 - Math.min(d, 0.6);
+            double nx = getX() + dx / d * step, nz = getZ() + dz / d * step;
+            AABB moved = getBoundingBox().move(nx - getX(), 0, nz - getZ());
+            BlockPos below = BlockPos.containing(nx, getY() - 0.3, nz);
+            if (level().noCollision(this, moved) && !level().getBlockState(below).getCollisionShape(level(), below).isEmpty()) {
+                setPos(nx, getY(), nz);
+            }
+            return;
+        }
+    }
+
     public void blind(int ticks) {
         if (isDown()) return;
         blindTicks = ticks;
@@ -627,6 +657,7 @@ public class NpcEntity extends PathfinderMob {
         } else {
             getNavigation().stop();
             setAnim(NpcPose.GUARD);
+            separate();
             if (tickCount % 30 == 0) faceYaw(leader.getYRot() + (getId() % 2 == 0 ? 35 : -35));
         }
     }

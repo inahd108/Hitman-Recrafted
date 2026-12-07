@@ -38,6 +38,8 @@ public final class SelfTest {
     private static boolean kooAboard, phaseOne;
     private static double tourMoved;
     @org.jetbrains.annotations.Nullable private static NpcEntity stoveVictim;
+    @org.jetbrains.annotations.Nullable private static PropEntity deckProp;
+    @org.jetbrains.annotations.Nullable private static recrafted.boat.CanalBoat deckBoat;
     private static final Map<Integer, Vec3> boatStart = new HashMap<>();
     private static int ticks = -1;
     private static final Map<Integer, Vec3> startPos = new HashMap<>();
@@ -108,6 +110,14 @@ public final class SelfTest {
                 }
             }
             if (ticks > RUN_TICKS - 100 && ticks <= RUN_TICKS) recrafted.boat.Waterways.request(level, "drawbridge");
+            if (ticks == RUN_TICKS - 200) {           // a clog dropped on a tour boat's deck should ride along
+                for (Entity en : level.getAllEntities()) if (en instanceof recrafted.boat.CanalBoat b && b.name.equals("tour1")) deckBoat = b;
+                if (deckBoat != null) {
+                    deckProp = new PropEntity(level, deckBoat.getX() + 0.5, deckBoat.getBoundingBox().maxY + 0.3, deckBoat.getZ(),
+                            new net.minecraft.world.item.ItemStack(ModRegistry.prop(recrafted.prop.PropType.CLOG)));
+                    level.addFreshEntity(deckProp);
+                }
+            }
             if (ticks == RUN_TICKS) {
                 phaseOne = amsterdam(level);
                 return;
@@ -171,6 +181,7 @@ public final class SelfTest {
         Mission m = Mission.byId("amsterdam");
         MissionState st = MissionState.get(level);
         boolean ok = check(st.pendingNpcs.isEmpty(), "all " + m.npcs.size() + " NPCs spawned");
+        for (Map.Entry<String, Integer> en : NpcEntity.UNSTICK_LOG.entrySet()) LOG.info("SELFTEST unstick x{}: {}", en.getValue(), en.getKey());
         boolean ledger = false;
         for (Entity en : level.getAllEntities()) {
             if (en instanceof PropEntity pe && pe.getItem().is(ModRegistry.prop(recrafted.prop.PropType.LEDGER))) ledger = true;
@@ -237,6 +248,12 @@ public final class SelfTest {
                     deck = n.getSidearm().getTag().getString("GunId");
             }
             ok &= check(police.equals("recrafted:reiger") && deck.equals("recrafted:snoek"), "police carry " + police + ", deckhands " + deck);
+        }
+        if (deckBoat != null && deckProp != null) {
+            double off = Math.hypot(deckProp.getX() - deckBoat.getX(), deckProp.getZ() - deckBoat.getZ());
+            boolean onDeck = Math.abs(deckProp.getY() - deckBoat.getBoundingBox().maxY) < 0.3;
+            ok &= check(!deckProp.isRemoved() && onDeck && off < 3, String.format("a clog on tour1's deck rides along (%.1f from centre, y %.2f vs deck %.2f)",
+                    off, deckProp.getY(), deckBoat.getBoundingBox().maxY));
         }
         // the boats
         List<recrafted.boat.CanalBoat> boats = new ArrayList<>();

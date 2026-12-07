@@ -79,6 +79,42 @@ public final class MapShots {
         });
     }
 
+    /** Puts the player (in adventure mode, so it collides) on a boat's deck. */
+    private static void board(IntegratedServer server, String boat, double lx, double lz) {
+        server.execute(() -> {
+            ServerLevel level = level(server);
+            if (level == null) return;
+            for (net.minecraft.world.entity.Entity e : level.getAllEntities()) {
+                if (e instanceof recrafted.boat.CanalBoat b && b.name.equals(boat)) {
+                    ServerPlayer sp = server.getPlayerList().getPlayers().get(0);
+                    sp.setGameMode(GameType.ADVENTURE);
+                    net.minecraft.world.phys.Vec3 at = b.local(lx, 0, lz);
+                    sp.teleportTo(level, at.x, b.getBoundingBox().maxY + 0.05, at.z, b.getYRot(), 15);
+                    BOARDED[0] = b;
+                    LOG.info("MAPSHOTS boarded {} at {} (deck {})", boat, sp.blockPosition().toShortString(), b.getBoundingBox().maxY);
+                }
+            }
+        });
+    }
+
+    private static final recrafted.boat.CanalBoat[] BOARDED = new recrafted.boat.CanalBoat[1];
+
+    private static void report(Minecraft mc, String name) {
+        recrafted.boat.CanalBoat b = BOARDED[0];
+        if (b == null || mc.player == null) {
+            LOG.info("MAPSHOTS {}: nothing boarded", name);
+            return;
+        }
+        net.minecraft.world.entity.Entity cb = mc.level.getEntity(b.getId());
+        if (cb == null) {
+            LOG.info("MAPSHOTS {}: boat not on the client; player at {}", name, mc.player.blockPosition().toShortString());
+            return;
+        }
+        LOG.info("MAPSHOTS {}: player {} from boat centre, feet y {} (deck {}), boat moved to {}", name,
+                String.format("%.2f", Math.hypot(mc.player.getX() - cb.getX(), mc.player.getZ() - cb.getZ())),
+                String.format("%.2f", mc.player.getY()), String.format("%.2f", cb.getBoundingBox().maxY), cb.blockPosition().toShortString());
+    }
+
     private static void camera(IntegratedServer server, double x, double eyeY, double z, float yaw, float pitch) {
         server.execute(() -> {
             ServerPlayer sp = server.getPlayerList().getPlayers().get(0);
@@ -117,6 +153,15 @@ public final class MapShots {
             if (view.isBlank()) continue;
             String[] nv = view.split(":");
             String[] p = nv[1].split(",");
+            if (p[0].startsWith("!")) {                     // !boat,lx,lz: stand on its deck, report, photograph after 6 s
+                double lx = Double.parseDouble(p[1]), lz = Double.parseDouble(p[2]);
+                step(first ? settle + 10000 : 2500, () -> board(server, p[0].substring(1), lx, lz));
+                first = false;
+                step(1500, () -> report(mc, nv[0] + " start"));
+                step(6000, () -> report(mc, nv[0] + " after 6 s"));
+                step(300, () -> shot(mc, nv[0]));
+                continue;
+            }
             if (p[0].startsWith("@")) {                     // @boat,lx,ly,lz,yaw,pitch[,delayMs]
                 double lx = Double.parseDouble(p[1]), ly = Double.parseDouble(p[2]), lz = Double.parseDouble(p[3]);
                 float yaw = Float.parseFloat(p[4]), pitch = Float.parseFloat(p[5]);

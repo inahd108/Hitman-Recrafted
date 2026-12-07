@@ -240,9 +240,14 @@ def cafe(ctx, info):
     W, D = fr.W, fr.D
     y = info['base'] + 1
     top = info['levels'][1] if len(info['levels']) > 1 else info['top']
-    # clear the generic ground floor, panel it
-    fr.fill(1, y, 2, W - 2, top - 1, D - 2, 'air')
-    fr.fill(1, info['base'], 2, W - 2, info['base'], D - 2, 'dark_oak_planks')
+    # clear the generic ground floor and panel it, keeping the stair up to the back room (column 1, at the back)
+    h0 = top - info['base']
+    stair_v = set(range(D - 1 - h0, D - 1))
+    fr.fill(2, y, 2, W - 2, top - 1, D - 2, 'air')
+    for v in range(2, D - 1):
+        if v not in stair_v:
+            fr.fill(1, y, v, 1, top - 1, v, 'air')
+    fr.fill(2, info['base'], 2, W - 2, info['base'], D - 2, 'dark_oak_planks')
     for v in range(2, D - 1):
         fr.set(0, y, v, 'stripped_dark_oak_log[axis=y]')
         fr.set(W - 1, y, v, 'stripped_dark_oak_log[axis=y]')
@@ -257,7 +262,7 @@ def cafe(ctx, info):
             fr.set(R - 2, y, v, 'dark_oak_fence')
     # tables by the windows
     for v in (3, 6, 9):
-        if v < D - 3:
+        if v < D - 3 and v not in stair_v and v - 1 not in stair_v:
             fr.set(2, y, v, 'spruce_fence')
             fr.set(2, y + 1, v, 'brown_carpet')
             fr.set(1, y, v, 'spruce_stairs[facing={L}]')

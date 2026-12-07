@@ -16,7 +16,7 @@ def mid(a):
 
 
 def build(ctx):
-    c = Cast(ctx)
+    c = Cast(ctx, unique_spots=True)
     wp, add, idle, A = c.wp, c.add, c.idle, c.A
 
     def q(x, z, wait=0, pose='stand', face=None, **kw):
@@ -242,7 +242,7 @@ def build(ctx):
     scheduled = [dict(name=f"{n['name']} @{s['at']}", route=s['route']) for n in c.npcs for s in n.get('schedule', [])]
     added = walkcheck.split_long_legs(ctx['w'], c.npcs + scheduled)
     problems = walkcheck.check_routes(ctx['w'], c.npcs + scheduled)
-    print(f'  cast: {len(c.npcs)} npcs, {getattr(c, "moved", 0)} snapped, {added} stops added, '
+    print(f'  cast: {len(c.npcs)} npcs, {getattr(c, "moved", 0)} snapped, {c.respotted} moved off shared spots, {added} stops added, '
           f'{len(c.warn)} warnings, {len(problems)} unreachable legs')
     for wmsg in c.warn[:20]:
         print('    ', wmsg)
