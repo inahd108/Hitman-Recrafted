@@ -463,6 +463,12 @@ public class NpcEntity extends PathfinderMob {
         lastStuckPos = position();
         if (stuckTicks >= 160) {
             stuckTicks = 0;
+            BlockPos under = BlockPos.containing(goal.x, goal.y - 0.5, goal.z);
+            if (level().isLoaded(under) && level().getBlockState(under).getCollisionShape(level(), under).isEmpty()
+                    && level().getBlockState(under.below()).getCollisionShape(level(), under.below()).isEmpty()) {
+                setAnim(NpcPose.LOOK);                // nothing to stand on there right now (a raised drawbridge): wait
+                return false;
+            }
             if (level().isLoaded(BlockPos.containing(goal))) {
                 statUnsticks++;
                 if (UNSTICK_LOG.size() < 400) {
@@ -611,10 +617,34 @@ public class NpcEntity extends PathfinderMob {
                 kill(drownedBy, true);
                 return true;
             }
-        } else if (random.nextFloat() < 0.8f) {
-            getJumpControl().jump();
+        } else {
+            if (random.nextFloat() < 0.8f) getJumpControl().jump();
+            if (wetTicks > 40 && wetTicks % 20 == 0) climbOut();
         }
         return false;
+    }
+
+    /** A swimmer hauls out onto the nearest dry spot: a quay, a jetty, a deck. */
+    private void climbOut() {
+        BlockPos c = blockPosition();
+        BlockPos best = null;
+        double bd = Double.MAX_VALUE;
+        for (BlockPos q : BlockPos.betweenClosed(c.offset(-4, -1, -4), c.offset(4, 3, 4))) {
+            if (!level().getFluidState(q).isEmpty() || !level().getFluidState(q.below()).isEmpty()) continue;
+            if (level().getBlockState(q.below()).getCollisionShape(level(), q.below()).isEmpty()) continue;
+            if (!level().getBlockState(q).getCollisionShape(level(), q).isEmpty()
+                    || !level().getBlockState(q.above()).getCollisionShape(level(), q.above()).isEmpty()) continue;
+            double d = q.distSqr(c);
+            if (d < bd) {
+                bd = d;
+                best = q.immutable();
+            }
+        }
+        if (best != null) {
+            teleportTo(best.getX() + .5, best.getY(), best.getZ() + .5);
+            getNavigation().stop();
+            wetTicks = 0;
+        }
     }
 
     private void tickFollow() {

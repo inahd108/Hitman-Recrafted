@@ -226,8 +226,9 @@ Other commands: `/contract visit` (go to the island without starting), `/contrac
   `dimensions/recrafted` inside the world folder and the island regenerates on the next visit.
 - `/contract start` puts survival players in adventure mode so the set stays intact. Creative players are
   ignored by the NPCs, which is what you want while editing routes.
-- NPCs walk through each other rather than shoving. That is deliberate: it keeps narrow alleys, piers and
-  doorways from jamming.
+- NPCs on the move walk through each other rather than shoving. That is deliberate: it keeps narrow alleys,
+  piers and doorways from jamming. People standing still step apart if they end up in the same spot.
+- You can stand on a canal boat's deck and it carries you along; right-click it to take a seat instead.
 - Without TACZ, or without the gun pack, guards are simply unarmed; nothing else changes.
 
 ## Building

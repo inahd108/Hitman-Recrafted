@@ -103,7 +103,7 @@ def gates(ctx):
         for x in range(x0 + 1, x1):
             for y in range(deck + 1, deck + 4):
                 blocks.append([x, y, z, 'minecraft:stripped_birch_wood'])
-    out.append(dict(name='drawbridge', kind='drawbridge', open=blocks, clear=[x0, deck, zc - 3, x1, deck + 2, zc + 3]))
+    out.append(dict(name='drawbridge', kind='drawbridge', open=blocks, clear=[x0 - 1, deck, zc - 4, x1 + 1, deck + 2, zc + 4]))
     # lock gates: the leaves swing back out of the lane, walkway and all
     gx0, gx1 = WEST_CANAL[0] + 3, WEST_CANAL[1] - 3
     for name, zg in (('lock.n', LOCK_GATES[0]), ('lock.s', LOCK_GATES[1])):

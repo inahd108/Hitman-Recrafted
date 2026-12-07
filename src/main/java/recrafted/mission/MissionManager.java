@@ -961,6 +961,7 @@ public final class MissionManager {
         if (Mission.forDimension(level.dimension()) == null) return;
         serverTick = level.getGameTime();
         MissionState st = MissionState.get(level);
+        recrafted.boat.Waterways.ensureSettled(level);
         if (st.active) {
             if (level.getGameTime() % 10 == 0) spawnPending(level, st);
             if (level.getGameTime() % 5 == 0) tickWatching(level, st);

@@ -22,6 +22,8 @@ import java.util.Map;
  */
 public final class Waterways {
     private static final Map<String, Gate> GATES = new HashMap<>();
+    /** Levels whose gates have been put back since they were loaded (a saved world can hold an open bridge). */
+    private static final java.util.Set<ServerLevel> SETTLED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     private static final class Gate {
         boolean open, held;
@@ -32,7 +34,25 @@ public final class Waterways {
     private Waterways() {}
 
     private static String key(ServerLevel level, String name) {
-        return level.dimension().location() + "/" + name;
+        return System.identityHashCode(level) + "/" + name;
+    }
+
+    /**
+     * The first time a level ticks after loading: close every gate, from the original blocks the mission
+     * recorded. Gate state lives in memory only, so a bridge left up when the world was saved would otherwise
+     * stay up for good, with people walking off the end of it.
+     */
+    public static void ensureSettled(ServerLevel level) {
+        if (!SETTLED.add(level)) return;
+        Mission m = Mission.forDimension(level.dimension());
+        if (m == null) return;
+        recrafted.mission.MissionState st = recrafted.mission.MissionState.get(level);
+        for (Mission.GateDef d : m.gates) {
+            for (Mission.GateBlock b : d.open()) {
+                BlockState orig = st.changed.get(b.pos());
+                if (orig != null && !level.getBlockState(b.pos()).equals(orig)) level.setBlock(b.pos(), orig, 3);
+            }
+        }
     }
 
     private static Gate gate(ServerLevel level, String name) {
@@ -111,8 +131,10 @@ public final class Waterways {
     private static void open(ServerLevel level, Mission.GateDef d, Gate g) {
         g.open = true;
         g.openAt = -1;
+        recrafted.mission.MissionState st = recrafted.mission.MissionState.get(level);
         for (Mission.GateBlock b : d.open()) {
-            g.original.putIfAbsent(b.pos(), level.getBlockState(b.pos()));
+            BlockState was = st.changed.get(b.pos());                      // the block before any gate ever moved it
+            g.original.putIfAbsent(b.pos(), was != null ? was : level.getBlockState(b.pos()));
             MissionManager.setTracked(level, b.pos(), parse(level, b.state()));
         }
         BlockPos c = BlockPos.containing(d.clear().getCenter());

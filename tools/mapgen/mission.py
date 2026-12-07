@@ -15,6 +15,7 @@ class Cast:
         self.warn = []
         # unique_spots: no two NPCs ever wait on the same cell (a later one moves to the nearest free cell)
         self.unique = unique_spots
+        self.strict_floor = unique_spots          # Amsterdam: no standing on lecterns, beds, pots... (Corvara as built)
         self.claimed = {}
         self.respotted = 0
 
@@ -89,6 +90,9 @@ class Cast:
         if below in soft or below == 'water' or 'leaves' in below or 'fence' in below or 'wall' in below \
                 or 'bars' in below or 'pane' in below or 'lantern' in below:
             return False
+        if self.strict_floor and any(k in below for k in ('lectern', '_bed', 'cauldron', 'brewing', 'campfire', 'anvil', 'chain',
+                                                            'candle', 'pot', 'hopper', 'composter', 'grindstone', 'bell')):
+            return False                       # part-blocks you can't really stand on top of
         return True
 
     def _free(self, a, x, y, z):

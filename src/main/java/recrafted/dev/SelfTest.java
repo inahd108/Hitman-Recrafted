@@ -182,6 +182,14 @@ public final class SelfTest {
         MissionState st = MissionState.get(level);
         boolean ok = check(st.pendingNpcs.isEmpty(), "all " + m.npcs.size() + " NPCs spawned");
         for (Map.Entry<String, Integer> en : NpcEntity.UNSTICK_LOG.entrySet()) LOG.info("SELFTEST unstick x{}: {}", en.getValue(), en.getKey());
+        int wet = 0;
+        for (Entity en : level.getAllEntities()) {
+            if (en instanceof NpcEntity n && n.isInWater() && !n.isPassenger() && !n.isDown()) {
+                wet++;
+                LOG.info("SELFTEST in the water: {} at {}", n.getName().getString(), n.blockPosition().toShortString());
+            }
+        }
+        ok &= check(wet == 0, wet + " NPCs in the water");
         boolean ledger = false;
         for (Entity en : level.getAllEntities()) {
             if (en instanceof PropEntity pe && pe.getItem().is(ModRegistry.prop(recrafted.prop.PropType.LEDGER))) ledger = true;
